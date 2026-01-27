@@ -13,7 +13,7 @@ interface SuggestionsBody {
 interface Suggestion {
   type: string;
   text: string;
-  action?: string;
+  action: string;
 }
 
 interface SuggestionsResponse {
@@ -26,7 +26,7 @@ const suggestionSchema = z.object({
     z.object({
       type: z.string().describe('Category of the suggestion (activity, music, bible, etc.)'),
       text: z.string().describe('The suggestion text'),
-      action: z.string().optional().describe('Suggested action to take'),
+      action: z.string().describe('Suggested action to take'),
     })
   ),
 });
@@ -135,7 +135,8 @@ function buildSuggestionsPrompt(
   }
 
   prompt += `Generate 3-5 contextual, personalized suggestions for activities, music, reading, prayer, or other actions the user might enjoy right now. `;
-  prompt += `Consider the time of day, weather conditions, and user preferences. Suggestions should be encouraging, relevant, and diverse.`;
+  prompt += `Consider the time of day, weather conditions, and user preferences. Suggestions should be encouraging, relevant, and diverse. `;
+  prompt += `For each suggestion, provide: type (category), text (description), and action (specific thing to do). All fields are required.`;
 
   return prompt;
 }
