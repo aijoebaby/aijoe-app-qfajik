@@ -7,6 +7,7 @@ import { registerMusicRoutes } from './routes/music.js';
 import { registerBibleRoutes } from './routes/bible.js';
 import { registerWeatherRoutes } from './routes/weather.js';
 import { registerSuggestionsRoutes } from './routes/suggestions.js';
+import { registerVoiceRoutes } from './routes/voice.js';
 
 const schema = { ...appSchema, ...authSchema };
 
@@ -26,6 +27,7 @@ registerMusicRoutes(app);
 registerBibleRoutes(app);
 registerWeatherRoutes(app);
 registerSuggestionsRoutes(app);
+registerVoiceRoutes(app);
 
 await app.run();
 app.logger.info('Application running');
