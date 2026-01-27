@@ -1,3 +1,4 @@
+
 {
   "expo": {
     "name": "Aijoe",
@@ -37,7 +38,17 @@
     },
     "web": {
       "favicon": "./assets/images/final_quest_240x240.png",
-      "bundler": "metro"
+      "bundler": "metro",
+      "name": "AIJoe - Your AI Assistant",
+      "shortName": "AIJoe",
+      "description": "AIJoe is your intelligent AI assistant for chat, music, weather, Bible verses, and voice commands. Available at aijoe.tech",
+      "lang": "en",
+      "scope": "/",
+      "themeColor": "#000000",
+      "backgroundColor": "#000000",
+      "display": "standalone",
+      "startUrl": "/",
+      "orientation": "portrait"
     },
     "plugins": [
       "expo-font",
@@ -56,7 +67,7 @@
         }
       ]
     ],
-    "scheme": "aijoe",
+    "scheme": "Aijoe",
     "experiments": {
       "typedRoutes": true
     },

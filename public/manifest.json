@@ -1,0 +1,23 @@
+
+{
+  "name": "AIJoe - Your AI Assistant",
+  "short_name": "AIJoe",
+  "description": "AIJoe is your intelligent AI assistant for chat, music, weather, Bible verses, and voice commands. Available at aijoe.tech",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "orientation": "portrait",
+  "scope": "/",
+  "lang": "en",
+  "icons": [
+    {
+      "src": "/assets/images/final_quest_240x240.png",
+      "sizes": "240x240",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["productivity", "utilities", "lifestyle"],
+  "screenshots": []
+}

@@ -1,3 +1,4 @@
+
 import "react-native-reanimated";
 import React, { useEffect } from "react";
 import { useFonts } from "expo-font";
@@ -5,7 +6,7 @@ import { Stack, useRouter, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { SystemBars } from "react-native-edge-to-edge";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { useColorScheme, View, ActivityIndicator } from "react-native";
+import { useColorScheme, View, ActivityIndicator, Platform } from "react-native";
 import { useNetworkState } from "expo-network";
 import {
   DarkTheme,
@@ -16,6 +17,7 @@ import {
 import { StatusBar } from "expo-status-bar";
 import { WidgetProvider } from "@/contexts/WidgetContext";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
+import { Head } from "expo-router";
 // Note: Error logging is auto-initialized via index.ts import
 
 // Prevent the splash screen from auto-hiding before asset loading is complete.
@@ -82,6 +84,56 @@ function RootLayoutNav() {
     <ThemeProvider
       value={colorScheme === "dark" ? CustomDarkTheme : CustomDefaultTheme}
     >
+      {Platform.OS === 'web' && (
+        <Head>
+          <title>AIJoe - Your AI Assistant | aijoe.tech</title>
+          <meta name="description" content="AIJoe is your intelligent AI assistant for chat, music, weather, Bible verses, and voice commands. Experience the power of AI at aijoe.tech" />
+          <meta name="keywords" content="AIJoe, AI assistant, aijoe.tech, AI chat, voice assistant, music AI, weather AI, Bible verses" />
+          <meta name="author" content="AIJoe" />
+          <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+          
+          {/* Open Graph / Facebook */}
+          <meta property="og:type" content="website" />
+          <meta property="og:url" content="https://aijoe.tech/" />
+          <meta property="og:title" content="AIJoe - Your AI Assistant" />
+          <meta property="og:description" content="AIJoe is your intelligent AI assistant for chat, music, weather, Bible verses, and voice commands. Experience the power of AI at aijoe.tech" />
+          <meta property="og:site_name" content="AIJoe" />
+          
+          {/* Twitter */}
+          <meta name="twitter:card" content="summary_large_image" />
+          <meta name="twitter:url" content="https://aijoe.tech/" />
+          <meta name="twitter:title" content="AIJoe - Your AI Assistant" />
+          <meta name="twitter:description" content="AIJoe is your intelligent AI assistant for chat, music, weather, Bible verses, and voice commands." />
+          
+          {/* PWA */}
+          <meta name="application-name" content="AIJoe" />
+          <meta name="apple-mobile-web-app-capable" content="yes" />
+          <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+          <meta name="apple-mobile-web-app-title" content="AIJoe" />
+          <meta name="theme-color" content="#000000" />
+          
+          {/* Canonical URL */}
+          <link rel="canonical" href="https://aijoe.tech/" />
+          
+          {/* Structured Data for Google */}
+          <script type="application/ld+json">
+            {JSON.stringify({
+              "@context": "https://schema.org",
+              "@type": "WebApplication",
+              "name": "AIJoe",
+              "url": "https://aijoe.tech",
+              "description": "AIJoe is your intelligent AI assistant for chat, music, weather, Bible verses, and voice commands.",
+              "applicationCategory": "UtilityApplication",
+              "operatingSystem": "Web, iOS, Android",
+              "offers": {
+                "@type": "Offer",
+                "price": "0",
+                "priceCurrency": "USD"
+              }
+            })}
+          </script>
+        </Head>
+      )}
       <Stack>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="auth" options={{ headerShown: false }} />
