@@ -9,9 +9,9 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { useTheme } from '@react-navigation/native';
-import { IconSymbol } from '@/components/IconSymbol';
 import { useRouter } from 'expo-router';
 import * as Location from 'expo-location';
+import { IconSymbol } from '@/components/IconSymbol';
 
 interface Suggestion {
   type: string;
@@ -27,21 +27,21 @@ interface WeatherData {
 }
 
 export default function HomeScreen() {
-  console.log('HomeScreen (iOS): Component mounted');
-  const theme = useTheme();
+  console.log('HomeScreen: Component mounted (iOS)');
   const router = useRouter();
-  const [loading, setLoading] = useState(false);
+  const theme = useTheme();
   const [weather, setWeather] = useState<WeatherData | null>(null);
-  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [dailyVerse, setDailyVerse] = useState<{ verse: string; reference: string } | null>(null);
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    console.log('HomeScreen (iOS): Initializing data fetch');
+    console.log('HomeScreen: Loading home data');
     loadHomeData();
-  }, []);
+  }, [loadHomeData]);
 
   const loadHomeData = async () => {
-    console.log('HomeScreen (iOS): Loading home data');
+    console.log('HomeScreen: Fetching home data');
     setLoading(true);
     try {
       await Promise.all([
@@ -49,264 +49,226 @@ export default function HomeScreen() {
         fetchDailyVerse(),
         fetchSuggestions(),
       ]);
-      console.log('HomeScreen (iOS): All data loaded successfully');
     } catch (error) {
-      console.error('HomeScreen (iOS): Error loading data:', error);
+      console.error('HomeScreen: Error loading home data:', error);
     } finally {
       setLoading(false);
     }
   };
 
   const fetchWeather = async () => {
-    console.log('HomeScreen (iOS): Requesting location permission');
+    console.log('HomeScreen: Fetching weather');
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
-        console.log('HomeScreen (iOS): Location permission denied');
+        console.log('HomeScreen: Location permission denied');
         return;
       }
 
-      console.log('HomeScreen (iOS): Getting current location');
       const location = await Location.getCurrentPositionAsync({});
-      console.log('HomeScreen (iOS): Location obtained:', location.coords);
-
-      // TODO: Backend Integration - POST /api/weather with { latitude, longitude } → { temperature, condition, description, humidity, windSpeed, city }
-      const mockWeather: WeatherData = {
-        temperature: 72,
-        condition: 'Sunny',
-        description: 'Clear skies',
-        city: 'Your City',
-      };
-      setWeather(mockWeather);
-      console.log('HomeScreen (iOS): Weather data set');
+      const { authenticatedPost } = await import('@/utils/api');
+      const weatherData = await authenticatedPost<WeatherData>('/api/weather', {
+        latitude: location.coords.latitude,
+        longitude: location.coords.longitude,
+      });
+      setWeather(weatherData);
+      console.log('HomeScreen: Weather fetched');
     } catch (error) {
-      console.error('HomeScreen (iOS): Error fetching weather:', error);
+      console.error('HomeScreen: Error fetching weather:', error);
     }
   };
 
   const fetchDailyVerse = async () => {
-    console.log('HomeScreen (iOS): Fetching daily Bible verse');
+    console.log('HomeScreen: Fetching daily verse');
     try {
-      // TODO: Backend Integration - GET /api/bible/daily → { verse, reference, topic }
-      const mockVerse = {
-        verse: 'For God so loved the world that he gave his one and only Son, that whoever believes in him shall not perish but have eternal life.',
-        reference: 'John 3:16',
-      };
-      setDailyVerse(mockVerse);
-      console.log('HomeScreen (iOS): Daily verse set');
+      const { authenticatedGet } = await import('@/utils/api');
+      const verse = await authenticatedGet<{ verse: string; reference: string }>('/api/bible/daily');
+      setDailyVerse(verse);
+      console.log('HomeScreen: Daily verse fetched');
     } catch (error) {
-      console.error('HomeScreen (iOS): Error fetching daily verse:', error);
+      console.error('HomeScreen: Error fetching daily verse:', error);
     }
   };
 
   const fetchSuggestions = async () => {
-    console.log('HomeScreen (iOS): Fetching proactive suggestions');
+    console.log('HomeScreen: Fetching suggestions');
     try {
-      const currentTime = new Date().toISOString();
-      // TODO: Backend Integration - POST /api/suggestions with { time, weather?, userPreferences? } → { suggestions: [{ type, text, action? }] }
-      const mockSuggestions: Suggestion[] = [
-        { type: 'music', text: 'Listen to your favorite worship songs', action: 'music' },
-        { type: 'chat', text: 'Ask me anything about your day', action: 'chat' },
-        { type: 'bible', text: 'Explore verses about peace', action: 'bible' },
-      ];
-      setSuggestions(mockSuggestions);
-      console.log('HomeScreen (iOS): Suggestions set');
+      const { authenticatedGet } = await import('@/utils/api');
+      const suggestionsData = await authenticatedGet<{ suggestions: Suggestion[] }>('/api/suggestions');
+      setSuggestions(suggestionsData.suggestions || []);
+      console.log('HomeScreen: Suggestions fetched');
     } catch (error) {
-      console.error('HomeScreen (iOS): Error fetching suggestions:', error);
+      console.error('HomeScreen: Error fetching suggestions:', error);
     }
   };
 
-  const handleSuggestionPress = (action?: string) => {
-    console.log('HomeScreen (iOS): Suggestion pressed with action:', action);
-    if (action === 'music') {
-      router.push('/music');
-    } else if (action === 'chat') {
+  const handleSuggestionPress = (suggestion: Suggestion) => {
+    console.log('HomeScreen: Suggestion pressed:', suggestion);
+    if (suggestion.action === 'chat') {
       router.push('/chat');
-    } else if (action === 'bible') {
+    } else if (suggestion.action === 'voice') {
+      router.push('/voice');
+    } else if (suggestion.action === 'music') {
+      router.push('/music');
+    } else if (suggestion.action === 'bible') {
       router.push('/bible');
+    } else if (suggestion.action === 'weather') {
+      router.push('/weather');
     }
   };
 
   const backgroundColor = theme.colors.background;
   const textColor = theme.colors.text;
   const cardBackground = theme.dark ? '#1C1C1E' : '#F2F2F7';
-  const borderColorValue = theme.dark ? '#38383A' : '#E5E5EA';
-
-  if (loading) {
-    return (
-      <View style={[styles.container, { backgroundColor }]}>
-        <ActivityIndicator size="large" color={theme.colors.primary} />
-      </View>
-    );
-  }
 
   return (
-    <ScrollView
-      style={[styles.container, { backgroundColor }]}
-      contentContainerStyle={styles.scrollContent}
-    >
-      <View style={styles.header}>
-        <Text style={[styles.greeting, { color: textColor }]}>
-          Hello! I&apos;m AIJoe
-        </Text>
-        <Text style={[styles.subGreeting, { color: theme.dark ? '#98989D' : '#666' }]}>
-          Your personal AI assistant
-        </Text>
-      </View>
-
-      {weather && (
-        <View style={[styles.card, { backgroundColor: cardBackground, borderColor: borderColorValue }]}>
-          <View style={styles.cardHeader}>
-            <IconSymbol
-              ios_icon_name="cloud.sun.fill"
-              android_material_icon_name="wb-sunny"
-              size={24}
-              color={textColor}
-            />
-            <Text style={[styles.cardTitle, { color: textColor }]}>
-              Weather
-            </Text>
-          </View>
-          <View style={styles.weatherContent}>
-            <Text style={[styles.temperature, { color: textColor }]}>
-              {weather.temperature}°F
-            </Text>
-            <Text style={[styles.weatherCondition, { color: textColor }]}>
-              {weather.condition}
-            </Text>
-            <Text style={[styles.weatherCity, { color: theme.dark ? '#98989D' : '#666' }]}>
-              {weather.city}
-            </Text>
-          </View>
-        </View>
-      )}
-
-      {dailyVerse && (
-        <View style={[styles.card, { backgroundColor: cardBackground, borderColor: borderColorValue }]}>
-          <View style={styles.cardHeader}>
-            <IconSymbol
-              ios_icon_name="book.fill"
-              android_material_icon_name="menu-book"
-              size={24}
-              color={textColor}
-            />
-            <Text style={[styles.cardTitle, { color: textColor }]}>
-              Daily Verse
-            </Text>
-          </View>
-          <Text style={[styles.verseText, { color: textColor }]}>
-            {dailyVerse.verse}
+    <View style={[styles.container, { backgroundColor }]}>
+      <ScrollView style={styles.content} contentContainerStyle={styles.contentContainer}>
+        <View style={styles.header}>
+          <Text style={[styles.greeting, { color: textColor }]}>
+            Hello!
           </Text>
-          <Text style={[styles.verseReference, { color: theme.dark ? '#98989D' : '#666' }]}>
-            - {dailyVerse.reference}
+          <Text style={[styles.subtitle, { color: theme.dark ? '#98989D' : '#666' }]}>
+            I&apos;m AIJoe, your personal assistant
           </Text>
         </View>
-      )}
 
-      <View style={styles.quickActions}>
-        <Text style={[styles.sectionTitle, { color: textColor }]}>
-          Quick Actions
-        </Text>
-        <View style={styles.actionGrid}>
+        <View style={styles.quickActions}>
           <TouchableOpacity
-            style={[styles.actionButton, { backgroundColor: cardBackground, borderColor: borderColorValue }]}
-            onPress={() => {
-              console.log('HomeScreen (iOS): Chat action pressed');
-              router.push('/chat');
-            }}
-          >
-            <IconSymbol
-              ios_icon_name="message.fill"
-              android_material_icon_name="chat"
-              size={32}
-              color="#007AFF"
-            />
-            <Text style={[styles.actionLabel, { color: textColor }]}>
-              Chat
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.actionButton, { backgroundColor: cardBackground, borderColor: borderColorValue }]}
-            onPress={() => {
-              console.log('HomeScreen (iOS): Music action pressed');
-              router.push('/music');
-            }}
-          >
-            <IconSymbol
-              ios_icon_name="music.note"
-              android_material_icon_name="music-note"
-              size={32}
-              color="#FF2D55"
-            />
-            <Text style={[styles.actionLabel, { color: textColor }]}>
-              Music
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.actionButton, { backgroundColor: cardBackground, borderColor: borderColorValue }]}
-            onPress={() => {
-              console.log('HomeScreen (iOS): Bible action pressed');
-              router.push('/bible');
-            }}
-          >
-            <IconSymbol
-              ios_icon_name="book.fill"
-              android_material_icon_name="menu-book"
-              size={32}
-              color="#34C759"
-            />
-            <Text style={[styles.actionLabel, { color: textColor }]}>
-              Bible
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.actionButton, { backgroundColor: cardBackground, borderColor: borderColorValue }]}
-            onPress={() => {
-              console.log('HomeScreen (iOS): Voice action pressed');
-              router.push('/voice');
-            }}
+            style={[styles.quickActionButton, { backgroundColor: '#007AFF' }]}
+            onPress={() => router.push('/voice')}
           >
             <IconSymbol
               ios_icon_name="mic.fill"
               android_material_icon_name="mic"
               size={32}
-              color="#FF9500"
+              color="#FFFFFF"
             />
-            <Text style={[styles.actionLabel, { color: textColor }]}>
-              Voice
-            </Text>
+            <Text style={styles.quickActionText}>Voice</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.quickActionButton, { backgroundColor: '#34C759' }]}
+            onPress={() => router.push('/chat')}
+          >
+            <IconSymbol
+              ios_icon_name="message.fill"
+              android_material_icon_name="chat"
+              size={32}
+              color="#FFFFFF"
+            />
+            <Text style={styles.quickActionText}>Chat</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.quickActionButton, { backgroundColor: '#FF9500' }]}
+            onPress={() => router.push('/music')}
+          >
+            <IconSymbol
+              ios_icon_name="music.note"
+              android_material_icon_name="music-note"
+              size={32}
+              color="#FFFFFF"
+            />
+            <Text style={styles.quickActionText}>Music</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.quickActionButton, { backgroundColor: '#5856D6' }]}
+            onPress={() => router.push('/bible')}
+          >
+            <IconSymbol
+              ios_icon_name="book.fill"
+              android_material_icon_name="menu-book"
+              size={32}
+              color="#FFFFFF"
+            />
+            <Text style={styles.quickActionText}>Bible</Text>
           </TouchableOpacity>
         </View>
-      </View>
 
-      {suggestions.length > 0 && (
-        <View style={styles.suggestionsSection}>
-          <Text style={[styles.sectionTitle, { color: textColor }]}>
-            Suggestions for You
-          </Text>
-          {suggestions.map((suggestion, index) => (
-            <TouchableOpacity
-              key={index}
-              style={[styles.suggestionCard, { backgroundColor: cardBackground, borderColor: borderColorValue }]}
-              onPress={() => handleSuggestionPress(suggestion.action)}
-            >
-              <Text style={[styles.suggestionText, { color: textColor }]}>
-                {suggestion.text}
-              </Text>
+        {weather && (
+          <TouchableOpacity
+            style={[styles.card, { backgroundColor: cardBackground }]}
+            onPress={() => router.push('/weather')}
+          >
+            <View style={styles.cardHeader}>
               <IconSymbol
-                ios_icon_name="chevron.right"
-                android_material_icon_name="chevron-right"
-                size={20}
-                color={theme.dark ? '#98989D' : '#666'}
+                ios_icon_name="sun.max.fill"
+                android_material_icon_name="wb-sunny"
+                size={32}
+                color="#007AFF"
               />
-            </TouchableOpacity>
-          ))}
-        </View>
-      )}
-    </ScrollView>
+              <Text style={[styles.cardTitle, { color: textColor }]}>
+                Weather
+              </Text>
+            </View>
+            <Text style={[styles.weatherTemp, { color: textColor }]}>
+              {Math.round(weather.temperature)}°
+            </Text>
+            <Text style={[styles.weatherCondition, { color: theme.dark ? '#98989D' : '#666' }]}>
+              {weather.condition} in {weather.city}
+            </Text>
+          </TouchableOpacity>
+        )}
+
+        {dailyVerse && (
+          <TouchableOpacity
+            style={[styles.card, { backgroundColor: cardBackground }]}
+            onPress={() => router.push('/bible')}
+          >
+            <View style={styles.cardHeader}>
+              <IconSymbol
+                ios_icon_name="book.fill"
+                android_material_icon_name="menu-book"
+                size={32}
+                color="#5856D6"
+              />
+              <Text style={[styles.cardTitle, { color: textColor }]}>
+                Daily Verse
+              </Text>
+            </View>
+            <Text style={[styles.verseText, { color: textColor }]}>
+              {dailyVerse.verse}
+            </Text>
+            <Text style={[styles.verseReference, { color: theme.dark ? '#98989D' : '#666' }]}>
+              {dailyVerse.reference}
+            </Text>
+          </TouchableOpacity>
+        )}
+
+        {suggestions.length > 0 && (
+          <View style={styles.suggestionsSection}>
+            <Text style={[styles.sectionTitle, { color: textColor }]}>
+              Suggestions for you
+            </Text>
+            {suggestions.map((suggestion, index) => (
+              <TouchableOpacity
+                key={index}
+                style={[styles.suggestionCard, { backgroundColor: cardBackground }]}
+                onPress={() => handleSuggestionPress(suggestion)}
+              >
+                <Text style={[styles.suggestionText, { color: textColor }]}>
+                  {suggestion.text}
+                </Text>
+                <IconSymbol
+                  ios_icon_name="chevron.right"
+                  android_material_icon_name="chevron-right"
+                  size={20}
+                  color={theme.dark ? '#98989D' : '#666'}
+                />
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
+
+        {loading && (
+          <View style={styles.loadingContainer}>
+            <ActivityIndicator size="large" color="#007AFF" />
+          </View>
+        )}
+      </ScrollView>
+    </View>
   );
 }
 
@@ -314,8 +276,12 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  scrollContent: {
+  content: {
+    flex: 1,
+  },
+  contentContainer: {
     padding: 20,
+    paddingTop: 20,
   },
   header: {
     marginBottom: 24,
@@ -323,16 +289,35 @@ const styles = StyleSheet.create({
   greeting: {
     fontSize: 32,
     fontWeight: 'bold',
-    marginBottom: 4,
+    marginBottom: 8,
   },
-  subGreeting: {
+  subtitle: {
     fontSize: 16,
   },
-  card: {
+  quickActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    marginBottom: 24,
+  },
+  quickActionButton: {
+    width: '48%',
+    aspectRatio: 1,
     borderRadius: 16,
-    padding: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
     marginBottom: 16,
-    borderWidth: 1,
+  },
+  quickActionText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '600',
+    marginTop: 8,
+  },
+  card: {
+    padding: 20,
+    borderRadius: 16,
+    marginBottom: 16,
   },
   cardHeader: {
     flexDirection: 'row',
@@ -342,63 +327,32 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontSize: 18,
     fontWeight: '600',
-    marginLeft: 8,
+    marginLeft: 12,
   },
-  weatherContent: {
-    alignItems: 'center',
-    paddingVertical: 12,
-  },
-  temperature: {
+  weatherTemp: {
     fontSize: 48,
-    fontWeight: 'bold',
+    fontWeight: '200',
+    marginBottom: 4,
   },
   weatherCondition: {
-    fontSize: 20,
-    marginTop: 4,
-  },
-  weatherCity: {
-    fontSize: 14,
-    marginTop: 4,
+    fontSize: 16,
   },
   verseText: {
     fontSize: 16,
     lineHeight: 24,
     marginBottom: 8,
-    fontStyle: 'italic',
   },
   verseReference: {
     fontSize: 14,
-    textAlign: 'right',
+    fontStyle: 'italic',
   },
-  quickActions: {
-    marginBottom: 24,
+  suggestionsSection: {
+    marginTop: 8,
   },
   sectionTitle: {
     fontSize: 20,
     fontWeight: '600',
     marginBottom: 12,
-  },
-  actionGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-  },
-  actionButton: {
-    width: '48%',
-    aspectRatio: 1,
-    borderRadius: 16,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 12,
-    borderWidth: 1,
-  },
-  actionLabel: {
-    fontSize: 14,
-    fontWeight: '500',
-    marginTop: 8,
-  },
-  suggestionsSection: {
-    marginBottom: 24,
   },
   suggestionCard: {
     flexDirection: 'row',
@@ -406,11 +360,14 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     padding: 16,
     borderRadius: 12,
-    marginBottom: 8,
-    borderWidth: 1,
+    marginBottom: 12,
   },
   suggestionText: {
     fontSize: 15,
     flex: 1,
+  },
+  loadingContainer: {
+    paddingVertical: 40,
+    alignItems: 'center',
   },
 });

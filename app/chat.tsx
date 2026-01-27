@@ -40,7 +40,7 @@ export default function ChatScreen() {
     console.log('ChatScreen: Fetching chat history from backend');
     try {
       const { authenticatedGet } = await import('@/utils/api');
-      const history = await authenticatedGet<Array<{ id: string; message: string; response: string; timestamp: string; context?: any }>>('/api/chat/history');
+      const history = await authenticatedGet<{ id: string; message: string; response: string; timestamp: string; context?: any }[]>('/api/chat/history');
       
       const formattedHistory: Message[] = [];
       history.forEach((item) => {

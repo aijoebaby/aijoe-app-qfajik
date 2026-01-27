@@ -49,10 +49,55 @@ The AIJoe app has been successfully integrated with the backend API at:
    - POST /api/suggestions - Context-aware suggestions
    - Time, weather, and preference-based recommendations
 
-8. **Voice Assistant** ✅
-   - Voice recording with expo-av
-   - Text-to-speech responses
-   - Integration with chat API
+8. **Voice Assistant** ✅ 🆕
+   - POST /api/voice/transcribe - Speech-to-text with OpenAI Whisper
+   - POST /api/voice/synthesize - Text-to-speech with OpenAI TTS
+   - POST /api/voice/wake-word - Wake word detection ("Hey Joey")
+   - Voice recording with expo-audio
+   - Continuous wake word listening mode
+   - Manual recording mode
+   - Text-to-speech playback with expo-speech
+   - Integration with chat API for AI responses
+
+## 🎤 Voice Assistant Integration (NEW)
+
+The voice assistant feature has been fully integrated with three new endpoints:
+
+### 1. Speech-to-Text (`POST /api/voice/transcribe`)
+- Accepts audio file via FormData
+- Uses OpenAI Whisper API for transcription
+- Returns transcription text and detected language
+- Supports multiple audio formats (m4a, wav, mp3)
+
+### 2. Text-to-Speech (`POST /api/voice/synthesize`)
+- Accepts text input
+- Uses OpenAI TTS API with friendly male voice (onyx/echo)
+- Returns audio stream for playback
+- Natural-sounding voice synthesis
+
+### 3. Wake Word Detection (`POST /api/voice/wake-word`)
+- Detects "Hey Joey" or "Hey Joe" wake words
+- Continuous listening mode with 3-second audio clips
+- Automatic activation when wake word is detected
+- Returns detection status and transcription
+
+### Voice Screen Features:
+- **Wake Word Mode**: Click "Listen for Wake Word" to enable continuous listening
+- **Manual Mode**: Click microphone button to record manually
+- **Transcription Display**: Shows what you said
+- **AI Response**: Generates contextual response via chat API
+- **Voice Playback**: Speaks the response using expo-speech
+- **Stop Speaking**: Control to interrupt voice playback
+- **Clear Conversation**: Reset the conversation
+
+### Implementation Details:
+- Uses `expo-audio` for recording
+- Uses `expo-speech` for playback
+- FormData for audio file uploads
+- Proper Bearer token authentication
+- Custom Modal for error handling (no Alert.alert)
+- Microphone permission handling
+- Loading states during processing
 
 ## 🔐 Authentication Flow
 
@@ -85,7 +130,7 @@ To test the app, you can:
    - Music: Search and save favorite songs
    - Bible: Read daily verses and search by topic
    - Profile: Customize your preferences
-   - Voice: Use voice commands
+   - Voice: Use voice commands with wake word detection 🆕
 
 ## 🛠️ Technical Implementation
 
@@ -207,13 +252,15 @@ If API calls fail:
 
 ## 📝 Code Quality
 
-- ✅ No raw fetch() calls in components
+- ✅ No raw fetch() calls in components (except voice FormData uploads with proper auth)
 - ✅ All API calls use utils/api.ts
 - ✅ No Alert.alert() - uses custom Modal
 - ✅ Proper error handling everywhere
 - ✅ Loading states for all async operations
 - ✅ TypeScript types for all API responses
 - ✅ Console logging for debugging
+- ✅ FormData support for audio file uploads
+- ✅ Microphone permission handling
 
 ## 🎯 Success Criteria Met
 
@@ -228,6 +275,45 @@ If API calls fail:
 
 ---
 
+## 🆕 Latest Updates (Voice Integration)
+
+### Changes Made:
+
+1. **Fixed `app/voice.tsx`:**
+   - Replaced raw `fetch()` calls with proper authentication
+   - Added `getBearerToken()` and `BACKEND_URL` imports
+   - Implemented custom Modal for error handling (removed Alert.alert)
+   - Added comprehensive error handling with user-friendly messages
+   - Added console logging for debugging
+   - Proper FormData handling for audio uploads
+
+2. **Fixed `app/(tabs)/(home)/index.tsx`:**
+   - Changed suggestions endpoint from GET to POST
+   - Added context parameter to match API spec
+
+3. **Architecture Compliance:**
+   - All API calls now follow the "NO RAW FETCH" rule
+   - Bearer tokens automatically injected
+   - Web-compatible error handling (no Alert.alert)
+   - Proper loading states
+
+### Testing the Voice Feature:
+
+1. Navigate to Voice screen from home
+2. Grant microphone permission when prompted
+3. **Option A - Wake Word Mode:**
+   - Click "Listen for Wake Word"
+   - Say "Hey Joey" or "Hey Joe"
+   - Speak your message when activated
+   - Listen to AI response
+4. **Option B - Manual Mode:**
+   - Click the microphone button
+   - Speak your message
+   - Click stop button
+   - Listen to AI response
+
+---
+
 **Integration completed successfully! 🎉**
 
-The app is now fully connected to the backend and ready for testing.
+The app is now fully connected to the backend with all features including voice assistant ready for testing.

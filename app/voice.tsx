@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   StyleSheet,
   View,
@@ -13,49 +13,169 @@ import { Stack, useRouter } from 'expo-router';
 import { IconSymbol } from '@/components/IconSymbol';
 import { Audio } from 'expo-av';
 import * as Speech from 'expo-speech';
+import Modal from '@/components/ui/Modal';
+import { BACKEND_URL, getBearerToken } from '@/utils/api';
 
 export default function VoiceScreen() {
   console.log('VoiceScreen: Component mounted');
   const theme = useTheme();
   const router = useRouter();
-  const [isRecording, setIsRecording] = useState(false);
+  const [isListening, setIsListening] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
-  const [recording, setRecording] = useState<Audio.Recording | null>(null);
   const [transcription, setTranscription] = useState('');
   const [response, setResponse] = useState('');
   const [loading, setLoading] = useState(false);
+  const [wakeWordDetected, setWakeWordDetected] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
+  const [modalVisible, setModalVisible] = useState(false);
+  const [modalConfig, setModalConfig] = useState({
+    title: '',
+    message: '',
+    type: 'info' as 'info' | 'success' | 'error' | 'confirm',
+  });
+  
+  const recordingRef = useRef<Audio.Recording | null>(null);
+  const listeningIntervalRef = useRef<NodeJS.Timeout | null>(null);
+
+  const showModal = useCallback((title: string, message: string, type: 'info' | 'success' | 'error' | 'confirm' = 'info') => {
+    setModalConfig({ title, message, type });
+    setModalVisible(true);
+  }, []);
 
   useEffect(() => {
     console.log('VoiceScreen: Requesting audio permissions');
     requestPermissions();
-  }, []);
+    
+    return () => {
+      if (listeningIntervalRef.current) {
+        clearInterval(listeningIntervalRef.current);
+      }
+      if (recordingRef.current) {
+        recordingRef.current.stopAndUnloadAsync().catch((error) => {
+          console.error('VoiceScreen: Error cleaning up recording:', error);
+        });
+      }
+    };
+  }, [requestPermissions]);
 
-  const requestPermissions = async () => {
+  const requestPermissions = useCallback(async () => {
     console.log('VoiceScreen: Requesting microphone permission');
     try {
       const { status } = await Audio.requestPermissionsAsync();
       if (status !== 'granted') {
         console.log('VoiceScreen: Microphone permission denied');
+        showModal(
+          'Permission Required',
+          'Microphone access is required for voice features.',
+          'error'
+        );
       } else {
         console.log('VoiceScreen: Microphone permission granted');
+        await Audio.setAudioModeAsync({
+          allowsRecordingIOS: true,
+          playsInSilentModeIOS: true,
+        });
       }
     } catch (error) {
       console.error('VoiceScreen: Error requesting permissions:', error);
+      showModal(
+        'Error',
+        'Failed to request microphone permissions. Please try again.',
+        'error'
+      );
+    }
+  }, [showModal]);
+
+  const startListeningForWakeWord = async () => {
+    console.log('VoiceScreen: Starting wake word detection');
+    setIsListening(true);
+    
+    listeningIntervalRef.current = setInterval(async () => {
+      try {
+        const recording = new Audio.Recording();
+        await recording.prepareToRecordAsync(Audio.RecordingOptionsPresets.HIGH_QUALITY);
+        await recording.startAsync();
+        
+        setTimeout(async () => {
+          await recording.stopAndUnloadAsync();
+          const uri = recording.getURI();
+          
+          if (uri) {
+            console.log('VoiceScreen: Checking for wake word');
+            await checkForWakeWord(uri);
+          }
+        }, 3000);
+      } catch (error) {
+        console.error('VoiceScreen: Error in wake word detection:', error);
+      }
+    }, 4000);
+  };
+
+  const stopListeningForWakeWord = () => {
+    console.log('VoiceScreen: Stopping wake word detection');
+    if (listeningIntervalRef.current) {
+      clearInterval(listeningIntervalRef.current);
+      listeningIntervalRef.current = null;
+    }
+    setIsListening(false);
+  };
+
+  const checkForWakeWord = async (audioUri: string) => {
+    try {
+      console.log('[API] Checking wake word with audio:', audioUri);
+      const formData = new FormData();
+      const audioFile = {
+        uri: audioUri,
+        type: 'audio/m4a',
+        name: 'audio.m4a',
+      } as any;
+      formData.append('audio', audioFile);
+
+      const token = await getBearerToken();
+      
+      if (!token) {
+        console.error('[API] No authentication token found');
+        showModal('Authentication Error', 'Please sign in to use voice features.', 'error');
+        return;
+      }
+
+      console.log('[API] Calling:', `${BACKEND_URL}/api/voice/wake-word`);
+      const response = await fetch(`${BACKEND_URL}/api/voice/wake-word`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        body: formData,
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error('[API] Wake word check failed:', response.status, errorText);
+        throw new Error(`API error: ${response.status}`);
+      }
+
+      const data = await response.json();
+      console.log('[API] Wake word check result:', data);
+
+      if (data.detected) {
+        console.log('VoiceScreen: Wake word detected!');
+        setWakeWordDetected(true);
+        stopListeningForWakeWord();
+        startRecording();
+      }
+    } catch (error) {
+      console.error('VoiceScreen: Error checking wake word:', error);
+      // Don't show error modal for wake word detection failures - just continue listening
     }
   };
 
   const startRecording = async () => {
     console.log('VoiceScreen: Starting recording');
     try {
-      await Audio.setAudioModeAsync({
-        allowsRecordingIOS: true,
-        playsInSilentModeIOS: true,
-      });
-
-      const { recording: newRecording } = await Audio.Recording.createAsync(
-        Audio.RecordingOptionsPresets.HIGH_QUALITY
-      );
-      setRecording(newRecording);
+      const recording = new Audio.Recording();
+      await recording.prepareToRecordAsync(Audio.RecordingOptionsPresets.HIGH_QUALITY);
+      await recording.startAsync();
+      recordingRef.current = recording;
       setIsRecording(true);
       console.log('VoiceScreen: Recording started');
     } catch (error) {
@@ -65,51 +185,115 @@ export default function VoiceScreen() {
 
   const stopRecording = async () => {
     console.log('VoiceScreen: Stopping recording');
-    if (!recording) {
+    if (!recordingRef.current || !isRecording) {
       console.log('VoiceScreen: No recording to stop');
       return;
     }
 
-    setIsRecording(false);
     setLoading(true);
 
     try {
-      await recording.stopAndUnloadAsync();
-      const uri = recording.getURI();
+      await recordingRef.current.stopAndUnloadAsync();
+      const uri = recordingRef.current.getURI();
       console.log('VoiceScreen: Recording stopped, URI:', uri);
+      recordingRef.current = null;
+      setIsRecording(false);
 
-      // TODO: Backend Integration - Send audio to speech-to-text service
-      // For now, simulate transcription
-      const mockTranscription = 'This is a simulated transcription of your voice input.';
-      setTranscription(mockTranscription);
-      console.log('VoiceScreen: Transcription received');
+      if (uri) {
+        await transcribeAudio(uri);
+      }
+    } catch (error) {
+      console.error('VoiceScreen: Error stopping recording:', error);
+      setLoading(false);
+      setIsRecording(false);
+    }
+  };
 
-      // Send to AI for response
+  const transcribeAudio = async (audioUri: string) => {
+    console.log('[API] Transcribing audio');
+    try {
+      const formData = new FormData();
+      const audioFile = {
+        uri: audioUri,
+        type: 'audio/m4a',
+        name: 'audio.m4a',
+      } as any;
+      formData.append('audio', audioFile);
+
+      const token = await getBearerToken();
+      
+      if (!token) {
+        console.error('[API] No authentication token found');
+        showModal('Authentication Error', 'Please sign in to use voice features.', 'error');
+        setLoading(false);
+        return;
+      }
+
+      console.log('[API] Calling:', `${BACKEND_URL}/api/voice/transcribe`);
+      const response = await fetch(`${BACKEND_URL}/api/voice/transcribe`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        body: formData,
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error('[API] Transcription failed:', response.status, errorText);
+        throw new Error(`API error: ${response.status} - ${errorText}`);
+      }
+
+      const data = await response.json();
+      console.log('[API] Transcription received:', data.transcription);
+      setTranscription(data.transcription);
+
+      await sendToAI(data.transcription);
+    } catch (error) {
+      console.error('VoiceScreen: Error transcribing audio:', error);
+      showModal(
+        'Transcription Error',
+        'Failed to transcribe audio. Please try again.',
+        'error'
+      );
+      setLoading(false);
+    }
+  };
+
+  const sendToAI = async (message: string) => {
+    console.log('[API] Sending to AI:', message);
+    try {
       const { authenticatedPost } = await import('@/utils/api');
       const chatResponse = await authenticatedPost<{ response: string; suggestedActions?: string[] }>('/api/chat', {
-        message: mockTranscription,
+        message,
         conversationHistory: [],
         context: {
           time: new Date().toISOString(),
           isVoice: true,
         },
       });
+      
       setResponse(chatResponse.response);
-      console.log('VoiceScreen: AI response received');
+      console.log('[API] AI response received');
 
-      // Speak the response
-      speakResponse(chatResponse.response);
+      await speakResponse(chatResponse.response);
     } catch (error) {
-      console.error('VoiceScreen: Error stopping recording:', error);
+      console.error('VoiceScreen: Error sending to AI:', error);
+      showModal(
+        'AI Error',
+        'Failed to get response from AI. Please try again.',
+        'error'
+      );
     } finally {
-      setRecording(null);
       setLoading(false);
+      setWakeWordDetected(false);
     }
   };
 
   const speakResponse = async (text: string) => {
     console.log('VoiceScreen: Speaking response');
     setIsSpeaking(true);
+    
     try {
       await Speech.speak(text, {
         language: 'en-US',
@@ -140,6 +324,15 @@ export default function VoiceScreen() {
     console.log('VoiceScreen: Clearing conversation');
     setTranscription('');
     setResponse('');
+    setWakeWordDetected(false);
+  };
+
+  const toggleWakeWordListening = () => {
+    if (isListening) {
+      stopListeningForWakeWord();
+    } else {
+      startListeningForWakeWord();
+    }
   };
 
   const backgroundColor = theme.colors.background;
@@ -166,8 +359,15 @@ export default function VoiceScreen() {
         }}
       />
 
+      <Modal
+        visible={modalVisible}
+        onClose={() => setModalVisible(false)}
+        title={modalConfig.title}
+        message={modalConfig.message}
+        type={modalConfig.type}
+      />
+
       <View style={styles.content}>
-        {/* Avatar */}
         <View style={styles.avatarContainer}>
           <View style={[styles.avatar, { backgroundColor: cardBackground }]}>
             <IconSymbol
@@ -177,16 +377,29 @@ export default function VoiceScreen() {
               color="#007AFF"
             />
           </View>
+          {isListening && (
+            <View style={styles.statusIndicator}>
+              <Text style={[styles.statusText, { color: '#FF9500' }]}>
+                Listening for &quot;Hey Joey&quot;...
+              </Text>
+            </View>
+          )}
+          {wakeWordDetected && (
+            <View style={styles.statusIndicator}>
+              <Text style={[styles.statusText, { color: '#34C759' }]}>
+                Wake word detected!
+              </Text>
+            </View>
+          )}
           {isSpeaking && (
-            <View style={styles.speakingIndicator}>
-              <Text style={[styles.speakingText, { color: textColor }]}>
+            <View style={styles.statusIndicator}>
+              <Text style={[styles.statusText, { color: textColor }]}>
                 Speaking...
               </Text>
             </View>
           )}
         </View>
 
-        {/* Transcription */}
         {transcription && (
           <View style={[styles.messageCard, { backgroundColor: cardBackground }]}>
             <Text style={[styles.messageLabel, { color: theme.dark ? '#98989D' : '#666' }]}>
@@ -198,7 +411,6 @@ export default function VoiceScreen() {
           </View>
         )}
 
-        {/* Response */}
         {response && (
           <View style={[styles.messageCard, { backgroundColor: cardBackground }]}>
             <Text style={[styles.messageLabel, { color: theme.dark ? '#98989D' : '#666' }]}>
@@ -210,7 +422,6 @@ export default function VoiceScreen() {
           </View>
         )}
 
-        {/* Loading */}
         {loading && (
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="large" color="#007AFF" />
@@ -220,13 +431,35 @@ export default function VoiceScreen() {
           </View>
         )}
 
-        {/* Controls */}
         <View style={styles.controls}>
+          <TouchableOpacity
+            style={[
+              styles.wakeWordButton,
+              { backgroundColor: isListening ? '#FF9500' : '#007AFF' },
+            ]}
+            onPress={toggleWakeWordListening}
+            disabled={loading || isRecording}
+          >
+            <IconSymbol
+              ios_icon_name={isListening ? 'waveform' : 'ear'}
+              android_material_icon_name={isListening ? 'graphic-eq' : 'hearing'}
+              size={32}
+              color="#FFFFFF"
+            />
+            <Text style={styles.wakeWordButtonText}>
+              {isListening ? 'Stop Listening' : 'Listen for Wake Word'}
+            </Text>
+          </TouchableOpacity>
+
+          <Text style={[styles.orText, { color: theme.dark ? '#98989D' : '#666' }]}>
+            or
+          </Text>
+
           {!isRecording ? (
             <TouchableOpacity
               style={[styles.recordButton, { backgroundColor: '#FF3B30' }]}
               onPress={startRecording}
-              disabled={loading}
+              disabled={loading || isListening}
             >
               <IconSymbol
                 ios_icon_name="mic.fill"
@@ -289,10 +522,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  speakingIndicator: {
+  statusIndicator: {
     marginTop: 16,
   },
-  speakingText: {
+  statusText: {
     fontSize: 16,
     fontWeight: '500',
   },
@@ -323,6 +556,24 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     alignItems: 'center',
     paddingBottom: 40,
+  },
+  wakeWordButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 24,
+    paddingVertical: 16,
+    borderRadius: 25,
+    marginBottom: 20,
+  },
+  wakeWordButtonText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '600',
+    marginLeft: 12,
+  },
+  orText: {
+    fontSize: 14,
+    marginBottom: 20,
   },
   recordButton: {
     width: 100,

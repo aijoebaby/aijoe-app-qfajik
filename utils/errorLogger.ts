@@ -1,11 +1,11 @@
 // Global error logging for runtime errors
 // Captures console.log/warn/error and sends to Natively server for AI debugging
 
-// Declare __DEV__ global (React Native global for development mode detection)
-declare const __DEV__: boolean;
-
 import { Platform } from "react-native";
 import Constants from "expo-constants";
+
+// Declare __DEV__ global (React Native global for development mode detection)
+declare const __DEV__: boolean;
 
 // Simple debouncing to prevent duplicate logs
 const recentLogs: { [key: string]: boolean } = {};
@@ -25,7 +25,7 @@ const shouldMuteMessage = (message: string): boolean => {
 };
 
 // Queue for batching logs
-let logQueue: Array<{ level: string; message: string; source: string; timestamp: string; platform: string }> = [];
+let logQueue: { level: string; message: string; source: string; timestamp: string; platform: string }[] = [];
 let flushTimeout: ReturnType<typeof setTimeout> | null = null;
 const FLUSH_INTERVAL = 500; // Flush every 500ms
 
@@ -261,7 +261,7 @@ const getCallerInfo = (): string => {
 };
 
 // Helper to safely stringify arguments
-const stringifyArgs = (args: any[]): string => {
+const stringifyArgs = (args: unknown[]): string => {
   return args.map(arg => {
     if (typeof arg === 'string') return arg;
     if (arg === null) return 'null';
@@ -292,7 +292,7 @@ export const setupErrorLogging = () => {
   originalConsoleLog('[Natively] Platform:', Platform.OS);
 
   // Override console.log to capture and send to server
-  console.log = (...args: any[]) => {
+  console.log = (...args: unknown[]) => {
     // Always call original first
     originalConsoleLog.apply(console, args);
 
@@ -303,7 +303,7 @@ export const setupErrorLogging = () => {
   };
 
   // Override console.warn to capture and send to server
-  console.warn = (...args: any[]) => {
+  console.warn = (...args: unknown[]) => {
     // Always call original first
     originalConsoleWarn.apply(console, args);
 
@@ -316,7 +316,7 @@ export const setupErrorLogging = () => {
   };
 
   // Override console.error to capture and send to server
-  console.error = (...args: any[]) => {
+  console.error = (...args: unknown[]) => {
     // Queue log for sending to server (skip muted messages)
     const message = stringifyArgs(args);
     if (shouldMuteMessage(message)) return;

@@ -12,6 +12,24 @@ export default function TabLayout() {
       label: 'Home',
     },
     {
+      name: 'bible',
+      route: '/bible',
+      icon: 'menu-book',
+      label: 'Bible',
+    },
+    {
+      name: 'weather',
+      route: '/weather',
+      icon: 'wb-sunny',
+      label: 'Weather',
+    },
+    {
+      name: 'music',
+      route: '/music',
+      icon: 'music-note',
+      label: 'Music',
+    },
+    {
       name: 'profile',
       route: '/(tabs)/profile',
       icon: 'person',

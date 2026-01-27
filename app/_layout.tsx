@@ -43,7 +43,7 @@ function RootLayoutNav() {
       // Redirect to app if authenticated
       router.replace("/");
     }
-  }, [user, authLoading, segments]);
+  }, [user, authLoading, segments, router]);
 
   if (authLoading) {
     return (
