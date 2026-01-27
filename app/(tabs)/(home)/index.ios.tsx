@@ -1,4 +1,6 @@
 
+import * as Location from 'expo-location';
+import { useRouter } from 'expo-router';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   StyleSheet,
@@ -9,9 +11,10 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { useTheme } from '@react-navigation/native';
-import { useRouter } from 'expo-router';
-import * as Location from 'expo-location';
 import { IconSymbol } from '@/components/IconSymbol';
+import { apiGet, isBackendConfigured } from '@/utils/api';
+import BackendErrorScreen from '@/components/ui/BackendErrorScreen';
+import ConnectionStatus from '@/components/ui/ConnectionStatus';
 
 interface Suggestion {
   type: string;
@@ -27,92 +30,65 @@ interface WeatherData {
 }
 
 export default function HomeScreen() {
-  console.log('HomeScreen (iOS): Component mounted');
+  const { colors } = useTheme();
   const router = useRouter();
-  const theme = useTheme();
-  const [weather, setWeather] = useState<WeatherData | null>(null);
-  const [dailyVerse, setDailyVerse] = useState<{ verse: string; reference: string } | null>(null);
-  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [loading, setLoading] = useState(true);
-
-  const fetchWeather = useCallback(async () => {
-    console.log('HomeScreen (iOS): Fetching weather');
-    try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== 'granted') {
-        console.log('HomeScreen (iOS): Location permission denied');
-        return;
-      }
-
-      const location = await Location.getCurrentPositionAsync({});
-      const { authenticatedPost } = await import('@/utils/api');
-      const weatherData = await authenticatedPost<WeatherData>('/api/weather', {
-        latitude: location.coords.latitude,
-        longitude: location.coords.longitude,
-      });
-      setWeather(weatherData);
-      console.log('HomeScreen (iOS): Weather fetched successfully');
-    } catch (error) {
-      console.error('HomeScreen (iOS): Error fetching weather:', error);
-    }
-  }, []);
-
-  const fetchDailyVerse = useCallback(async () => {
-    console.log('HomeScreen (iOS): Fetching daily verse');
-    try {
-      const { authenticatedGet } = await import('@/utils/api');
-      const verse = await authenticatedGet<{ verse: string; reference: string }>('/api/bible/daily');
-      setDailyVerse(verse);
-      console.log('HomeScreen (iOS): Daily verse fetched successfully');
-    } catch (error) {
-      console.error('HomeScreen (iOS): Error fetching daily verse:', error);
-    }
-  }, []);
-
-  const fetchSuggestions = useCallback(async () => {
-    console.log('HomeScreen (iOS): Fetching suggestions');
-    try {
-      const { authenticatedPost } = await import('@/utils/api');
-      const suggestionsData = await authenticatedPost<{ suggestions: Suggestion[] }>('/api/suggestions', {
-        context: {
-          time: new Date().toISOString(),
-          recentActivity: [],
-        },
-      });
-      setSuggestions(suggestionsData.suggestions || []);
-      console.log('HomeScreen (iOS): Suggestions fetched successfully');
-    } catch (error) {
-      console.error('HomeScreen (iOS): Error fetching suggestions:', error);
-    }
-  }, []);
+  const [error, setError] = useState<string | null>(null);
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [weather, setWeather] = useState<WeatherData | null>(null);
 
   const loadHomeData = useCallback(async () => {
-    console.log('HomeScreen (iOS): Loading home data');
+    console.log('[HomeScreen iOS] Loading home data...');
+    
+    if (!isBackendConfigured()) {
+      console.log('[HomeScreen iOS] Backend not configured');
+      setError('Backend not configured. Please check your app configuration.');
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
+    setError(null);
+
     try {
-      await Promise.all([
-        fetchWeather(),
-        fetchDailyVerse(),
-        fetchSuggestions(),
-      ]);
-    } catch (error) {
-      console.error('HomeScreen (iOS): Error loading home data:', error);
-    } finally {
+      console.log('[HomeScreen iOS] Requesting location permission...');
+      const { status } = await Location.requestForegroundPermissionsAsync();
+
+      console.log('[HomeScreen iOS] Fetching suggestions...');
+      const suggestionsData = await apiGet<Suggestion[]>('/api/suggestions');
+      console.log('[HomeScreen iOS] Suggestions loaded:', suggestionsData);
+      setSuggestions(suggestionsData);
+
+      if (status === 'granted') {
+        console.log('[HomeScreen iOS] Getting current location...');
+        const location = await Location.getCurrentPositionAsync({});
+        console.log('[HomeScreen iOS] Location obtained:', location.coords);
+        
+        console.log('[HomeScreen iOS] Fetching weather data...');
+        const weatherData = await apiGet<WeatherData>(
+          `/api/weather?lat=${location.coords.latitude}&lon=${location.coords.longitude}`
+        );
+        console.log('[HomeScreen iOS] Weather loaded:', weatherData);
+        setWeather(weatherData);
+      }
+
+      setLoading(false);
+    } catch (err: any) {
+      console.error('[HomeScreen iOS] Error loading home data:', err);
+      const errorMessage = err.message || 'Failed to load home data';
+      setError(errorMessage);
       setLoading(false);
     }
-  }, [fetchWeather, fetchDailyVerse, fetchSuggestions]);
+  }, []);
 
   useEffect(() => {
-    console.log('HomeScreen (iOS): Initial data load');
     loadHomeData();
   }, [loadHomeData]);
 
   const handleSuggestionPress = (suggestion: Suggestion) => {
-    console.log('HomeScreen (iOS): Suggestion pressed:', suggestion);
+    console.log('[HomeScreen iOS] Suggestion pressed:', suggestion);
     if (suggestion.action === 'chat') {
       router.push('/chat');
-    } else if (suggestion.action === 'voice') {
-      router.push('/voice');
     } else if (suggestion.action === 'music') {
       router.push('/music');
     } else if (suggestion.action === 'bible') {
@@ -122,157 +98,117 @@ export default function HomeScreen() {
     }
   };
 
-  const backgroundColor = theme.colors.background;
-  const textColor = theme.colors.text;
-  const cardBackground = theme.dark ? '#1C1C1E' : '#F2F2F7';
+  if (error && (error.includes('ERR_NGROK') || error.includes('tunnel') || error.includes('Cannot reach'))) {
+    return <BackendErrorScreen error={error} onRetry={loadHomeData} />;
+  }
 
-  return (
-    <View style={[styles.container, { backgroundColor }]}>
-      <ScrollView style={styles.content} contentContainerStyle={styles.contentContainer}>
-        <View style={styles.header}>
-          <Text style={[styles.greeting, { color: textColor }]}>
-            Hello!
-          </Text>
-          <Text style={[styles.subtitle, { color: theme.dark ? '#98989D' : '#666' }]}>
-            I&apos;m AIJoe, your personal assistant
+  if (loading) {
+    return (
+      <View style={[styles.container, { backgroundColor: colors.background }]}>
+        <ConnectionStatus onRetry={loadHomeData} />
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color={colors.primary} />
+          <Text style={[styles.loadingText, { color: colors.text }]}>
+            Loading your personalized experience...
           </Text>
         </View>
+      </View>
+    );
+  }
 
-        <View style={styles.quickActions}>
-          <TouchableOpacity
-            style={[styles.quickActionButton, { backgroundColor: '#007AFF' }]}
-            onPress={() => router.push('/voice')}
-          >
-            <IconSymbol
-              ios_icon_name="mic.fill"
-              android_material_icon_name="mic"
-              size={32}
-              color="#FFFFFF"
-            />
-            <Text style={styles.quickActionText}>Voice</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.quickActionButton, { backgroundColor: '#34C759' }]}
-            onPress={() => router.push('/chat')}
-          >
-            <IconSymbol
-              ios_icon_name="message.fill"
-              android_material_icon_name="chat"
-              size={32}
-              color="#FFFFFF"
-            />
-            <Text style={styles.quickActionText}>Chat</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.quickActionButton, { backgroundColor: '#FF9500' }]}
-            onPress={() => router.push('/music')}
-          >
-            <IconSymbol
-              ios_icon_name="music.note"
-              android_material_icon_name="music-note"
-              size={32}
-              color="#FFFFFF"
-            />
-            <Text style={styles.quickActionText}>Music</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.quickActionButton, { backgroundColor: '#5856D6' }]}
-            onPress={() => router.push('/bible')}
-          >
-            <IconSymbol
-              ios_icon_name="book.fill"
-              android_material_icon_name="menu-book"
-              size={32}
-              color="#FFFFFF"
-            />
-            <Text style={styles.quickActionText}>Bible</Text>
-          </TouchableOpacity>
+  return (
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <ConnectionStatus onRetry={loadHomeData} />
+      
+      <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
+        <View style={styles.header}>
+          <Text style={[styles.greeting, { color: colors.text }]}>
+            Welcome to AIJoe
+          </Text>
+          <Text style={[styles.subtitle, { color: colors.text }]}>
+            Your AI companion
+          </Text>
         </View>
 
         {weather && (
-          <TouchableOpacity
-            style={[styles.card, { backgroundColor: cardBackground }]}
-            onPress={() => router.push('/weather')}
-          >
-            <View style={styles.cardHeader}>
+          <View style={[styles.weatherCard, { backgroundColor: colors.card }]}>
+            <View style={styles.weatherHeader}>
               <IconSymbol
-                ios_icon_name="sun.max.fill"
+                ios_icon_name="cloud.sun.fill"
                 android_material_icon_name="wb-sunny"
                 size={32}
-                color="#007AFF"
+                color={colors.primary}
               />
-              <Text style={[styles.cardTitle, { color: textColor }]}>
-                Weather
-              </Text>
+              <View style={styles.weatherInfo}>
+                <Text style={[styles.weatherTemp, { color: colors.text }]}>
+                  {Math.round(weather.temperature)}°
+                </Text>
+                <Text style={[styles.weatherCondition, { color: colors.text }]}>
+                  {weather.condition}
+                </Text>
+              </View>
             </View>
-            <Text style={[styles.weatherTemp, { color: textColor }]}>
-              {Math.round(weather.temperature)}°
+            <Text style={[styles.weatherCity, { color: colors.text }]}>
+              {weather.city}
             </Text>
-            <Text style={[styles.weatherCondition, { color: theme.dark ? '#98989D' : '#666' }]}>
-              {weather.condition} in {weather.city}
+            <Text style={[styles.weatherDescription, { color: colors.text }]}>
+              {weather.description}
             </Text>
-          </TouchableOpacity>
-        )}
-
-        {dailyVerse && (
-          <TouchableOpacity
-            style={[styles.card, { backgroundColor: cardBackground }]}
-            onPress={() => router.push('/bible')}
-          >
-            <View style={styles.cardHeader}>
-              <IconSymbol
-                ios_icon_name="book.fill"
-                android_material_icon_name="menu-book"
-                size={32}
-                color="#5856D6"
-              />
-              <Text style={[styles.cardTitle, { color: textColor }]}>
-                Daily Verse
-              </Text>
-            </View>
-            <Text style={[styles.verseText, { color: textColor }]}>
-              {dailyVerse.verse}
-            </Text>
-            <Text style={[styles.verseReference, { color: theme.dark ? '#98989D' : '#666' }]}>
-              {dailyVerse.reference}
-            </Text>
-          </TouchableOpacity>
+          </View>
         )}
 
         {suggestions.length > 0 && (
           <View style={styles.suggestionsSection}>
-            <Text style={[styles.sectionTitle, { color: textColor }]}>
-              Suggestions for you
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>
+              Suggestions for You
             </Text>
             {suggestions.map((suggestion, index) => (
               <TouchableOpacity
                 key={index}
-                style={[styles.suggestionCard, { backgroundColor: cardBackground }]}
+                style={[styles.suggestionCard, { backgroundColor: colors.card }]}
                 onPress={() => handleSuggestionPress(suggestion)}
               >
-                <Text style={[styles.suggestionText, { color: textColor }]}>
-                  {suggestion.text}
-                </Text>
+                <View style={styles.suggestionContent}>
+                  <IconSymbol
+                    ios_icon_name="lightbulb.fill"
+                    android_material_icon_name="lightbulb"
+                    size={24}
+                    color={colors.primary}
+                  />
+                  <Text style={[styles.suggestionText, { color: colors.text }]}>
+                    {suggestion.text}
+                  </Text>
+                </View>
                 <IconSymbol
                   ios_icon_name="chevron.right"
                   android_material_icon_name="chevron-right"
                   size={20}
-                  color={theme.dark ? '#98989D' : '#666'}
+                  color={colors.text}
                 />
               </TouchableOpacity>
             ))}
           </View>
         )}
 
-        {loading && (
-          <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color="#007AFF" />
-            <Text style={[styles.loadingText, { color: theme.dark ? '#98989D' : '#666' }]}>
-              Loading your personalized content...
+        {error && !error.includes('ERR_NGROK') && (
+          <View style={[styles.errorCard, { backgroundColor: '#FF6B6B20' }]}>
+            <IconSymbol
+              ios_icon_name="exclamationmark.triangle.fill"
+              android_material_icon_name="warning"
+              size={24}
+              color="#FF6B6B"
+            />
+            <Text style={[styles.errorText, { color: '#FF6B6B' }]}>
+              {error}
             </Text>
+            <TouchableOpacity
+              style={styles.retryButton}
+              onPress={loadHomeData}
+            >
+              <Text style={[styles.retryButtonText, { color: colors.primary }]}>
+                Retry
+              </Text>
+            </TouchableOpacity>
           </View>
         )}
       </ScrollView>
@@ -284,81 +220,71 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  content: {
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  loadingText: {
+    marginTop: 16,
+    fontSize: 16,
+    textAlign: 'center',
+  },
+  scrollView: {
     flex: 1,
   },
-  contentContainer: {
-    padding: 20,
+  scrollContent: {
+    padding: 16,
   },
   header: {
     marginBottom: 24,
   },
   greeting: {
-    fontSize: 32,
+    fontSize: 28,
     fontWeight: 'bold',
-    marginBottom: 8,
+    marginBottom: 4,
   },
   subtitle: {
     fontSize: 16,
+    opacity: 0.7,
   },
-  quickActions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
+  weatherCard: {
+    padding: 16,
+    borderRadius: 12,
     marginBottom: 24,
   },
-  quickActionButton: {
-    width: '48%',
-    aspectRatio: 1,
-    borderRadius: 16,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  quickActionText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '600',
-    marginTop: 8,
-  },
-  card: {
-    padding: 20,
-    borderRadius: 16,
-    marginBottom: 16,
-  },
-  cardHeader: {
+  weatherHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 8,
   },
-  cardTitle: {
-    fontSize: 18,
-    fontWeight: '600',
+  weatherInfo: {
     marginLeft: 12,
   },
   weatherTemp: {
-    fontSize: 48,
-    fontWeight: '200',
-    marginBottom: 4,
+    fontSize: 32,
+    fontWeight: 'bold',
   },
   weatherCondition: {
     fontSize: 16,
+    opacity: 0.8,
   },
-  verseText: {
-    fontSize: 16,
-    lineHeight: 24,
-    marginBottom: 8,
-  },
-  verseReference: {
+  weatherCity: {
     fontSize: 14,
-    fontStyle: 'italic',
+    opacity: 0.7,
+    marginTop: 4,
+  },
+  weatherDescription: {
+    fontSize: 14,
+    opacity: 0.7,
   },
   suggestionsSection: {
-    marginTop: 8,
+    marginBottom: 24,
   },
   sectionTitle: {
     fontSize: 20,
-    fontWeight: '600',
+    fontWeight: 'bold',
     marginBottom: 12,
   },
   suggestionCard: {
@@ -367,18 +293,35 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     padding: 16,
     borderRadius: 12,
-    marginBottom: 12,
+    marginBottom: 8,
+  },
+  suggestionContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    gap: 12,
   },
   suggestionText: {
-    fontSize: 15,
+    fontSize: 16,
     flex: 1,
   },
-  loadingContainer: {
-    paddingVertical: 40,
+  errorCard: {
+    flexDirection: 'row',
     alignItems: 'center',
+    padding: 16,
+    borderRadius: 12,
+    gap: 12,
   },
-  loadingText: {
-    marginTop: 12,
+  errorText: {
+    flex: 1,
     fontSize: 14,
+  },
+  retryButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  retryButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
   },
 });

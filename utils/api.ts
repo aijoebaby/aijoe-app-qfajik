@@ -65,6 +65,41 @@ const fetchWithTimeout = async (
 };
 
 /**
+ * Parse error message to provide user-friendly feedback
+ */
+const parseErrorMessage = (error: any): string => {
+  const errorMessage = error.message || String(error);
+  
+  // Check for ngrok-specific errors
+  if (errorMessage.includes('ERR_NGROK') || errorMessage.includes('3200')) {
+    return 'ERR_NGROK_3200: The backend server tunnel has expired or is unavailable. Please restart the backend or contact support.';
+  }
+  
+  // Check for network errors
+  if (errorMessage.includes('Network request failed') || errorMessage.includes('Failed to fetch')) {
+    return 'Network error - please check your internet connection and try again.';
+  }
+  
+  // Check for timeout errors
+  if (errorMessage.includes('timeout') || errorMessage.includes('AbortError')) {
+    return 'Request timeout - the server took too long to respond. Please try again.';
+  }
+  
+  // Check for invalid response errors
+  if (errorMessage.includes('invalid or incomplete') || errorMessage.includes('Invalid content type')) {
+    return 'Server error - the server returned an invalid response. This may be due to an expired tunnel or server issue.';
+  }
+  
+  // Check for DNS/connection errors
+  if (errorMessage.includes('ENOTFOUND') || errorMessage.includes('ECONNREFUSED')) {
+    return 'Cannot reach the backend server. The server may be offline or the URL may be incorrect.';
+  }
+  
+  // Return original error message if no specific pattern matched
+  return errorMessage;
+};
+
+/**
  * Generic API call helper with error handling
  *
  * @param endpoint - API endpoint path (e.g., '/users', '/auth/login')
@@ -131,16 +166,9 @@ export const apiCall = async <T = any>(
   } catch (error: any) {
     console.error("[API] Request failed:", error);
     
-    // Provide more user-friendly error messages
-    if (error.message.includes('timeout')) {
-      throw new Error('Request timeout - please check your internet connection and try again');
-    } else if (error.message.includes('Network request failed') || error.message.includes('Failed to fetch')) {
-      throw new Error('Network error - please check your internet connection');
-    } else if (error.message.includes('invalid or incomplete')) {
-      throw new Error('Server error - the server returned an invalid response. Please try again.');
-    }
-    
-    throw error;
+    // Parse and throw user-friendly error message
+    const friendlyError = parseErrorMessage(error);
+    throw new Error(friendlyError);
   }
 };
 
