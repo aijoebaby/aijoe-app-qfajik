@@ -17,7 +17,7 @@ import { useRouter } from 'expo-router';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useTheme } from '@react-navigation/native';
 import { IconSymbol } from '@/components/IconSymbol';
-import { apiGet, isBackendConfigured } from '@/utils/api';
+import { apiGet, apiPost, isBackendConfigured } from '@/utils/api';
 
 interface Suggestion {
   type: string;
@@ -71,10 +71,7 @@ export default function HomeScreen() {
         showModal('Permission Required', 'Location permission is needed for weather updates and personalized suggestions.', 'info');
       }
 
-      console.log('[HomeScreen] Fetching suggestions...');
-      const suggestionsData = await apiGet<Suggestion[]>('/api/suggestions');
-      console.log('[HomeScreen] Suggestions loaded:', suggestionsData);
-      setSuggestions(suggestionsData);
+      let weatherData: WeatherData | null = null;
 
       if (status === 'granted') {
         console.log('[HomeScreen] Getting current location...');
@@ -82,12 +79,24 @@ export default function HomeScreen() {
         console.log('[HomeScreen] Location obtained:', location.coords);
         
         console.log('[HomeScreen] Fetching weather data...');
-        const weatherData = await apiGet<WeatherData>(
+        weatherData = await apiGet<WeatherData>(
           `/api/weather?lat=${location.coords.latitude}&lon=${location.coords.longitude}`
         );
         console.log('[HomeScreen] Weather loaded:', weatherData);
         setWeather(weatherData);
       }
+
+      // Get current time for suggestions
+      const currentTime = new Date().toISOString();
+      
+      console.log('[HomeScreen] Fetching suggestions...');
+      const suggestionsResponse = await apiPost<{ suggestions: Suggestion[] }>('/api/suggestions', {
+        time: currentTime,
+        weather: weatherData || undefined,
+        userPreferences: undefined, // TODO: Load user preferences from profile
+      });
+      console.log('[HomeScreen] Suggestions loaded:', suggestionsResponse);
+      setSuggestions(suggestionsResponse.suggestions);
 
       setLoading(false);
     } catch (err: any) {
