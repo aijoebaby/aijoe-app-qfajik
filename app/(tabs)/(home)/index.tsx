@@ -79,9 +79,11 @@ export default function HomeScreen() {
         console.log('[HomeScreen] Location obtained:', location.coords);
         
         console.log('[HomeScreen] Fetching weather data...');
-        weatherData = await apiGet<WeatherData>(
-          `/api/weather?lat=${location.coords.latitude}&lon=${location.coords.longitude}`
-        );
+        const { authenticatedPost } = await import('@/utils/api');
+        weatherData = await authenticatedPost<WeatherData>('/api/weather', {
+          latitude: location.coords.latitude,
+          longitude: location.coords.longitude,
+        });
         console.log('[HomeScreen] Weather loaded:', weatherData);
         setWeather(weatherData);
       }

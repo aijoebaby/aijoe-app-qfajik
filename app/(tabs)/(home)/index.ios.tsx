@@ -62,9 +62,11 @@ export default function HomeScreen() {
         console.log('[HomeScreen iOS] Location obtained:', location.coords);
         
         console.log('[HomeScreen iOS] Fetching weather data...');
-        weatherData = await apiGet<WeatherData>(
-          `/api/weather?lat=${location.coords.latitude}&lon=${location.coords.longitude}`
-        );
+        const { authenticatedPost } = await import('@/utils/api');
+        weatherData = await authenticatedPost<WeatherData>('/api/weather', {
+          latitude: location.coords.latitude,
+          longitude: location.coords.longitude,
+        });
         console.log('[HomeScreen iOS] Weather loaded:', weatherData);
         setWeather(weatherData);
       }
