@@ -1,8 +1,7 @@
 
 import React from 'react';
 import { Stack } from 'expo-router';
-import FloatingTabBar from '@/components/FloatingTabBar';
-import type { TabBarItem } from '@/components/FloatingTabBar';
+import FloatingTabBar, { TabBarItem } from '@/components/FloatingTabBar';
 
 export default function TabLayout() {
   const tabs: TabBarItem[] = [
