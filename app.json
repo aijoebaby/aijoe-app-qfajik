@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "AIJoe",
-    "slug": "aijoe",
+    "name": "Aijoe",
+    "slug": "Aijoe",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/natively-dark.png",
@@ -64,5 +64,6 @@
       "router": {},
       "backendUrl": "https://tqhucza97bg8wv9uhzkskhuaecdbnvvp.app.specular.dev"
     }
-  }
+  },
+  "scheme": "Aijoe"
 }

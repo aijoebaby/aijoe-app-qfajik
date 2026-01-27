@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   StyleSheet,
   View,
@@ -43,35 +43,14 @@ export default function HomeScreen() {
   const [modalMessage, setModalMessage] = useState('');
   const [modalType, setModalType] = useState<'info' | 'success' | 'error' | 'confirm'>('info');
 
-  useEffect(() => {
-    console.log('HomeScreen: Loading home data');
-    loadHomeData();
-  }, [loadHomeData]);
-
-  const showModal = (title: string, message: string, type: 'info' | 'success' | 'error' | 'confirm' = 'info') => {
+  const showModal = useCallback((title: string, message: string, type: 'info' | 'success' | 'error' | 'confirm' = 'info') => {
     setModalTitle(title);
     setModalMessage(message);
     setModalType(type);
     setModalVisible(true);
-  };
+  }, []);
 
-  const loadHomeData = async () => {
-    console.log('HomeScreen: Fetching home data');
-    setLoading(true);
-    try {
-      await Promise.all([
-        fetchWeather(),
-        fetchDailyVerse(),
-        fetchSuggestions(),
-      ]);
-    } catch (error) {
-      console.error('HomeScreen: Error loading home data:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchWeather = async () => {
+  const fetchWeather = useCallback(async () => {
     console.log('HomeScreen: Fetching weather');
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
@@ -87,25 +66,31 @@ export default function HomeScreen() {
         longitude: location.coords.longitude,
       });
       setWeather(weatherData);
-      console.log('HomeScreen: Weather fetched');
-    } catch (error) {
+      console.log('HomeScreen: Weather fetched successfully');
+    } catch (error: any) {
       console.error('HomeScreen: Error fetching weather:', error);
+      if (error.message && !error.message.includes('timeout')) {
+        showModal('Weather Error', 'Unable to fetch weather data. Please try again later.', 'error');
+      }
     }
-  };
+  }, [showModal]);
 
-  const fetchDailyVerse = async () => {
+  const fetchDailyVerse = useCallback(async () => {
     console.log('HomeScreen: Fetching daily verse');
     try {
       const { authenticatedGet } = await import('@/utils/api');
       const verse = await authenticatedGet<{ verse: string; reference: string }>('/api/bible/daily');
       setDailyVerse(verse);
-      console.log('HomeScreen: Daily verse fetched');
-    } catch (error) {
+      console.log('HomeScreen: Daily verse fetched successfully');
+    } catch (error: any) {
       console.error('HomeScreen: Error fetching daily verse:', error);
+      if (error.message && !error.message.includes('timeout')) {
+        showModal('Bible Error', 'Unable to fetch daily verse. Please try again later.', 'error');
+      }
     }
-  };
+  }, [showModal]);
 
-  const fetchSuggestions = async () => {
+  const fetchSuggestions = useCallback(async () => {
     console.log('HomeScreen: Fetching suggestions');
     try {
       const { authenticatedPost } = await import('@/utils/api');
@@ -116,11 +101,35 @@ export default function HomeScreen() {
         },
       });
       setSuggestions(suggestionsData.suggestions || []);
-      console.log('HomeScreen: Suggestions fetched');
-    } catch (error) {
+      console.log('HomeScreen: Suggestions fetched successfully');
+    } catch (error: any) {
       console.error('HomeScreen: Error fetching suggestions:', error);
+      if (error.message && !error.message.includes('timeout')) {
+        showModal('Suggestions Error', 'Unable to fetch suggestions. Please try again later.', 'error');
+      }
     }
-  };
+  }, [showModal]);
+
+  const loadHomeData = useCallback(async () => {
+    console.log('HomeScreen: Loading home data');
+    setLoading(true);
+    try {
+      await Promise.all([
+        fetchWeather(),
+        fetchDailyVerse(),
+        fetchSuggestions(),
+      ]);
+    } catch (error) {
+      console.error('HomeScreen: Error loading home data:', error);
+    } finally {
+      setLoading(false);
+    }
+  }, [fetchWeather, fetchDailyVerse, fetchSuggestions]);
+
+  useEffect(() => {
+    console.log('HomeScreen: Initial data load');
+    loadHomeData();
+  }, [loadHomeData]);
 
   const handleQuickChat = async () => {
     console.log('HomeScreen: Quick chat:', quickChatInput);
@@ -142,9 +151,10 @@ export default function HomeScreen() {
       showModal('AIJoe says', response.response, 'info');
       setQuickChatInput('');
       console.log('HomeScreen: Quick chat response received');
-    } catch (error) {
+    } catch (error: any) {
       console.error('HomeScreen: Error in quick chat:', error);
-      showModal('Error', 'Failed to get response. Please try again.', 'error');
+      const errorMessage = error.message || 'Failed to get response. Please try again.';
+      showModal('Error', errorMessage, 'error');
     }
   };
 
@@ -311,6 +321,9 @@ export default function HomeScreen() {
         {loading && (
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="large" color="#007AFF" />
+            <Text style={[styles.loadingText, { color: theme.dark ? '#98989D' : '#666' }]}>
+              Loading your personalized content...
+            </Text>
           </View>
         )}
       </ScrollView>
@@ -423,5 +436,9 @@ const styles = StyleSheet.create({
   loadingContainer: {
     paddingVertical: 40,
     alignItems: 'center',
+  },
+  loadingText: {
+    marginTop: 12,
+    fontSize: 14,
   },
 });

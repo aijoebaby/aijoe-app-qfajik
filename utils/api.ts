@@ -1,3 +1,4 @@
+
 import Constants from "expo-constants";
 import { Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
@@ -33,6 +34,33 @@ export const getBearerToken = async (): Promise<string | null> => {
   } catch (error) {
     console.error("[API] Error retrieving bearer token:", error);
     return null;
+  }
+};
+
+/**
+ * Create a fetch request with timeout
+ */
+const fetchWithTimeout = async (
+  url: string,
+  options: RequestInit = {},
+  timeout: number = 30000
+): Promise<Response> => {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeout);
+
+  try {
+    const response = await fetch(url, {
+      ...options,
+      signal: controller.signal,
+    });
+    clearTimeout(timeoutId);
+    return response;
+  } catch (error: any) {
+    clearTimeout(timeoutId);
+    if (error.name === 'AbortError') {
+      throw new Error('Request timeout - the server took too long to respond');
+    }
+    throw error;
   }
 };
 
@@ -75,19 +103,43 @@ export const apiCall = async <T = any>(
       };
     }
 
-    const response = await fetch(url, fetchOptions);
+    const response = await fetchWithTimeout(url, fetchOptions, 30000);
+
+    console.log("[API] Response status:", response.status);
 
     if (!response.ok) {
-      const text = await response.text();
-      console.error("[API] Error response:", response.status, text);
-      throw new Error(`API error: ${response.status} - ${text}`);
+      let errorText = '';
+      try {
+        errorText = await response.text();
+      } catch (e) {
+        errorText = 'Unable to read error response';
+      }
+      console.error("[API] Error response:", response.status, errorText);
+      throw new Error(`API error: ${response.status} - ${errorText}`);
+    }
+
+    // Check if response has content
+    const contentType = response.headers.get("content-type");
+    if (!contentType || !contentType.includes("application/json")) {
+      console.error("[API] Invalid content type:", contentType);
+      throw new Error("Server returned invalid response format");
     }
 
     const data = await response.json();
     console.log("[API] Success:", data);
     return data;
-  } catch (error) {
+  } catch (error: any) {
     console.error("[API] Request failed:", error);
+    
+    // Provide more user-friendly error messages
+    if (error.message.includes('timeout')) {
+      throw new Error('Request timeout - please check your internet connection and try again');
+    } else if (error.message.includes('Network request failed') || error.message.includes('Failed to fetch')) {
+      throw new Error('Network error - please check your internet connection');
+    } else if (error.message.includes('invalid or incomplete')) {
+      throw new Error('Server error - the server returned an invalid response. Please try again.');
+    }
+    
     throw error;
   }
 };

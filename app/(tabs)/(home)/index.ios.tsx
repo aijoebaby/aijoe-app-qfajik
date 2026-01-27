@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   StyleSheet,
   View,
@@ -27,7 +27,7 @@ interface WeatherData {
 }
 
 export default function HomeScreen() {
-  console.log('HomeScreen: Component mounted (iOS)');
+  console.log('HomeScreen (iOS): Component mounted');
   const router = useRouter();
   const theme = useTheme();
   const [weather, setWeather] = useState<WeatherData | null>(null);
@@ -35,33 +35,12 @@ export default function HomeScreen() {
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    console.log('HomeScreen: Loading home data');
-    loadHomeData();
-  }, [loadHomeData]);
-
-  const loadHomeData = async () => {
-    console.log('HomeScreen: Fetching home data');
-    setLoading(true);
-    try {
-      await Promise.all([
-        fetchWeather(),
-        fetchDailyVerse(),
-        fetchSuggestions(),
-      ]);
-    } catch (error) {
-      console.error('HomeScreen: Error loading home data:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchWeather = async () => {
-    console.log('HomeScreen: Fetching weather');
+  const fetchWeather = useCallback(async () => {
+    console.log('HomeScreen (iOS): Fetching weather');
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
-        console.log('HomeScreen: Location permission denied');
+        console.log('HomeScreen (iOS): Location permission denied');
         return;
       }
 
@@ -72,38 +51,64 @@ export default function HomeScreen() {
         longitude: location.coords.longitude,
       });
       setWeather(weatherData);
-      console.log('HomeScreen: Weather fetched');
+      console.log('HomeScreen (iOS): Weather fetched successfully');
     } catch (error) {
-      console.error('HomeScreen: Error fetching weather:', error);
+      console.error('HomeScreen (iOS): Error fetching weather:', error);
     }
-  };
+  }, []);
 
-  const fetchDailyVerse = async () => {
-    console.log('HomeScreen: Fetching daily verse');
+  const fetchDailyVerse = useCallback(async () => {
+    console.log('HomeScreen (iOS): Fetching daily verse');
     try {
       const { authenticatedGet } = await import('@/utils/api');
       const verse = await authenticatedGet<{ verse: string; reference: string }>('/api/bible/daily');
       setDailyVerse(verse);
-      console.log('HomeScreen: Daily verse fetched');
+      console.log('HomeScreen (iOS): Daily verse fetched successfully');
     } catch (error) {
-      console.error('HomeScreen: Error fetching daily verse:', error);
+      console.error('HomeScreen (iOS): Error fetching daily verse:', error);
     }
-  };
+  }, []);
 
-  const fetchSuggestions = async () => {
-    console.log('HomeScreen: Fetching suggestions');
+  const fetchSuggestions = useCallback(async () => {
+    console.log('HomeScreen (iOS): Fetching suggestions');
     try {
-      const { authenticatedGet } = await import('@/utils/api');
-      const suggestionsData = await authenticatedGet<{ suggestions: Suggestion[] }>('/api/suggestions');
+      const { authenticatedPost } = await import('@/utils/api');
+      const suggestionsData = await authenticatedPost<{ suggestions: Suggestion[] }>('/api/suggestions', {
+        context: {
+          time: new Date().toISOString(),
+          recentActivity: [],
+        },
+      });
       setSuggestions(suggestionsData.suggestions || []);
-      console.log('HomeScreen: Suggestions fetched');
+      console.log('HomeScreen (iOS): Suggestions fetched successfully');
     } catch (error) {
-      console.error('HomeScreen: Error fetching suggestions:', error);
+      console.error('HomeScreen (iOS): Error fetching suggestions:', error);
     }
-  };
+  }, []);
+
+  const loadHomeData = useCallback(async () => {
+    console.log('HomeScreen (iOS): Loading home data');
+    setLoading(true);
+    try {
+      await Promise.all([
+        fetchWeather(),
+        fetchDailyVerse(),
+        fetchSuggestions(),
+      ]);
+    } catch (error) {
+      console.error('HomeScreen (iOS): Error loading home data:', error);
+    } finally {
+      setLoading(false);
+    }
+  }, [fetchWeather, fetchDailyVerse, fetchSuggestions]);
+
+  useEffect(() => {
+    console.log('HomeScreen (iOS): Initial data load');
+    loadHomeData();
+  }, [loadHomeData]);
 
   const handleSuggestionPress = (suggestion: Suggestion) => {
-    console.log('HomeScreen: Suggestion pressed:', suggestion);
+    console.log('HomeScreen (iOS): Suggestion pressed:', suggestion);
     if (suggestion.action === 'chat') {
       router.push('/chat');
     } else if (suggestion.action === 'voice') {
@@ -265,6 +270,9 @@ export default function HomeScreen() {
         {loading && (
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="large" color="#007AFF" />
+            <Text style={[styles.loadingText, { color: theme.dark ? '#98989D' : '#666' }]}>
+              Loading your personalized content...
+            </Text>
           </View>
         )}
       </ScrollView>
@@ -281,7 +289,6 @@ const styles = StyleSheet.create({
   },
   contentContainer: {
     padding: 20,
-    paddingTop: 20,
   },
   header: {
     marginBottom: 24,
@@ -369,5 +376,9 @@ const styles = StyleSheet.create({
   loadingContainer: {
     paddingVertical: 40,
     alignItems: 'center',
+  },
+  loadingText: {
+    marginTop: 12,
+    fontSize: 14,
   },
 });
