@@ -52,9 +52,17 @@ export default function ProfileScreen() {
     console.log('ProfileScreen: Fetching preferences from backend');
     try {
       const { authenticatedGet } = await import('@/utils/api');
-      const prefs = await authenticatedGet<UserPreferences>('/api/preferences');
-      setPreferences(prefs);
-      console.log('ProfileScreen: Preferences loaded');
+      const prefs = await authenticatedGet<any>('/api/preferences');
+      
+      // Handle null values from backend by converting to empty arrays
+      const safePrefs: UserPreferences = {
+        musicGenres: Array.isArray(prefs.musicGenres) ? prefs.musicGenres : [],
+        conversationStyle: prefs.conversationStyle || 'friendly',
+        frequentTopics: Array.isArray(prefs.frequentTopics) ? prefs.frequentTopics : [],
+      };
+      
+      setPreferences(safePrefs);
+      console.log('ProfileScreen: Preferences loaded', safePrefs);
     } catch (error) {
       console.error('ProfileScreen: Error loading preferences:', error);
       // Set default preferences if loading fails
@@ -134,6 +142,10 @@ export default function ProfileScreen() {
   const cardBackground = theme.dark ? '#1C1C1E' : '#F2F2F7';
   const borderColorValue = theme.dark ? '#38383A' : '#E5E5EA';
 
+  // Safe arrays for rendering
+  const musicGenresArray = Array.isArray(preferences.musicGenres) ? preferences.musicGenres : [];
+  const frequentTopicsArray = Array.isArray(preferences.frequentTopics) ? preferences.frequentTopics : [];
+
   return (
     <SafeAreaView style={[styles.container, { backgroundColor }]}>
       <ScrollView
@@ -210,8 +222,8 @@ export default function ProfileScreen() {
             </TouchableOpacity>
           </View>
           <View style={styles.tagsList}>
-            {preferences.musicGenres.map((genre) => (
-              <View key={genre} style={[styles.tag, { backgroundColor: borderColorValue }]}>
+            {musicGenresArray.map((genre, index) => (
+              <View key={index} style={[styles.tag, { backgroundColor: borderColorValue }]}>
                 <Text style={[styles.tagText, { color: textColor }]}>
                   {genre}
                 </Text>
@@ -252,8 +264,8 @@ export default function ProfileScreen() {
             </TouchableOpacity>
           </View>
           <View style={styles.tagsList}>
-            {preferences.frequentTopics.map((topic) => (
-              <View key={topic} style={[styles.tag, { backgroundColor: borderColorValue }]}>
+            {frequentTopicsArray.map((topic, index) => (
+              <View key={index} style={[styles.tag, { backgroundColor: borderColorValue }]}>
                 <Text style={[styles.tagText, { color: textColor }]}>
                   {topic}
                 </Text>

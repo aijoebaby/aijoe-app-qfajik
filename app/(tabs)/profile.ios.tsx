@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { useTheme } from '@react-navigation/native';
 import { IconSymbol } from '@/components/IconSymbol';
+import { useAuth } from '@/contexts/AuthContext';
 
 interface UserPreferences {
   musicGenres: string[];
@@ -22,6 +23,7 @@ interface UserPreferences {
 export default function ProfileScreen() {
   console.log('ProfileScreen (iOS): Component mounted');
   const theme = useTheme();
+  const { user, signOut } = useAuth();
   const [preferences, setPreferences] = useState<UserPreferences>({
     musicGenres: [],
     conversationStyle: 'friendly',
@@ -31,6 +33,15 @@ export default function ProfileScreen() {
   const [newTopic, setNewTopic] = useState('');
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
 
+  const handleLogout = async () => {
+    console.log('ProfileScreen (iOS): Logging out');
+    try {
+      await signOut();
+    } catch (error) {
+      console.error('ProfileScreen (iOS): Error logging out:', error);
+    }
+  };
+
   useEffect(() => {
     console.log('ProfileScreen (iOS): Loading user preferences');
     loadPreferences();
@@ -39,23 +50,38 @@ export default function ProfileScreen() {
   const loadPreferences = async () => {
     console.log('ProfileScreen (iOS): Fetching preferences from backend');
     try {
-      // TODO: Backend Integration - GET /api/preferences → { musicGenres, conversationStyle, frequentTopics, lastLocation }
-      const mockPreferences: UserPreferences = {
-        musicGenres: ['Worship', 'Gospel'],
-        conversationStyle: 'friendly',
-        frequentTopics: ['Faith', 'Prayer'],
+      const { authenticatedGet } = await import('@/utils/api');
+      const prefs = await authenticatedGet<any>('/api/preferences');
+      
+      // Handle null values from backend by converting to empty arrays
+      const safePrefs: UserPreferences = {
+        musicGenres: Array.isArray(prefs.musicGenres) ? prefs.musicGenres : [],
+        conversationStyle: prefs.conversationStyle || 'friendly',
+        frequentTopics: Array.isArray(prefs.frequentTopics) ? prefs.frequentTopics : [],
       };
-      setPreferences(mockPreferences);
-      console.log('ProfileScreen (iOS): Preferences loaded');
+      
+      setPreferences(safePrefs);
+      console.log('ProfileScreen (iOS): Preferences loaded', safePrefs);
     } catch (error) {
       console.error('ProfileScreen (iOS): Error loading preferences:', error);
+      // Set default preferences if loading fails
+      setPreferences({
+        musicGenres: [],
+        conversationStyle: 'friendly',
+        frequentTopics: [],
+      });
     }
   };
 
   const savePreferences = async () => {
     console.log('ProfileScreen (iOS): Saving preferences');
     try {
-      // TODO: Backend Integration - PUT /api/preferences with { musicGenres?, conversationStyle?, frequentTopics? } → updated preferences
+      const { authenticatedPut } = await import('@/utils/api');
+      await authenticatedPut('/api/preferences', {
+        musicGenres: preferences.musicGenres,
+        conversationStyle: preferences.conversationStyle,
+        frequentTopics: preferences.frequentTopics,
+      });
       console.log('ProfileScreen (iOS): Preferences saved');
     } catch (error) {
       console.error('ProfileScreen (iOS): Error saving preferences:', error);
@@ -114,6 +140,10 @@ export default function ProfileScreen() {
   const textColor = theme.colors.text;
   const cardBackground = theme.dark ? '#1C1C1E' : '#F2F2F7';
   const borderColorValue = theme.dark ? '#38383A' : '#E5E5EA';
+
+  // Safe arrays for rendering
+  const musicGenresArray = Array.isArray(preferences.musicGenres) ? preferences.musicGenres : [];
+  const frequentTopicsArray = Array.isArray(preferences.frequentTopics) ? preferences.frequentTopics : [];
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor }]}>
@@ -186,8 +216,8 @@ export default function ProfileScreen() {
             </TouchableOpacity>
           </View>
           <View style={styles.tagsList}>
-            {preferences.musicGenres.map((genre) => (
-              <View key={genre} style={[styles.tag, { backgroundColor: borderColorValue }]}>
+            {musicGenresArray.map((genre, index) => (
+              <View key={index} style={[styles.tag, { backgroundColor: borderColorValue }]}>
                 <Text style={[styles.tagText, { color: textColor }]}>
                   {genre}
                 </Text>
@@ -227,8 +257,8 @@ export default function ProfileScreen() {
             </TouchableOpacity>
           </View>
           <View style={styles.tagsList}>
-            {preferences.frequentTopics.map((topic) => (
-              <View key={topic} style={[styles.tag, { backgroundColor: borderColorValue }]}>
+            {frequentTopicsArray.map((topic, index) => (
+              <View key={index} style={[styles.tag, { backgroundColor: borderColorValue }]}>
                 <Text style={[styles.tagText, { color: textColor }]}>
                   {topic}
                 </Text>
@@ -260,6 +290,30 @@ export default function ProfileScreen() {
               thumbColor="#FFFFFF"
             />
           </View>
+        </View>
+
+        <View style={[styles.section, { backgroundColor: cardBackground }]}>
+          <Text style={[styles.sectionTitle, { color: textColor }]}>
+            Account
+          </Text>
+          {user?.email && (
+            <Text style={[styles.settingLabel, { color: theme.dark ? '#98989D' : '#666', marginBottom: 16 }]}>
+              {user.email}
+            </Text>
+          )}
+          <TouchableOpacity
+            style={[styles.logoutButton, { backgroundColor: '#FF3B30' }]}
+            onPress={handleLogout}
+          >
+            <IconSymbol
+              android_material_icon_name="logout"
+              size={20}
+              color="#FFFFFF"
+            />
+            <Text style={styles.logoutButtonText}>
+              Sign Out
+            </Text>
+          </TouchableOpacity>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -356,5 +410,18 @@ const styles = StyleSheet.create({
   },
   settingLabel: {
     fontSize: 16,
+  },
+  logoutButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 14,
+    borderRadius: 12,
+    gap: 8,
+  },
+  logoutButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#FFFFFF',
   },
 });
